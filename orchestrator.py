@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
 import logging
 import shutil
+import hashlib
 
 from PIL import Image
 
@@ -152,8 +153,15 @@ def generate_for_class_and_material(
         log.info("Stage %s (%02d) | base=%s mask=%s seed=%s", stage, idx + 1, base_image_path, mask_path, seed)
         log.debug("Positive: %s", positive)
         # Copy required assets into ComfyUI/input and reference by filename
-        base_name = f"base_{class_name}_{material}_{idx:02d}.png"
-        mask_name = f"mask_{stage}.png"
+        # Cache-bust ComfyUI input filenames with content hashes to avoid stale loads
+        def _hash(p: Path) -> str:
+            h = hashlib.md5()
+            h.update(p.read_bytes())
+            return h.hexdigest()[:8]
+        base_hash = _hash(base_image_path)
+        mask_hash = _hash(mask_path)
+        base_name = f"base_{class_name}_{material}_{idx:02d}_{base_hash}.png"
+        mask_name = f"mask_{stage}_{mask_hash}.png"
         # Upload via API to ensure ComfyUI indexes the files in its input list
         client.upload_image_to_input(base_image_path, dest_name=base_name)
         client.upload_image_to_input(mask_path, dest_name=mask_name)
