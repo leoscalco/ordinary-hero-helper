@@ -8,7 +8,7 @@ import shutil
 from PIL import Image
 
 from comfy_client import ComfyClient
-from mask_utils import compute_piece_only, save_png, stage_filename
+from mask_utils import compute_piece_only, save_png, stage_filename, save_mask_overlay
 from specs import (
     CLASSES,
     EQUIPMENT_ORDER,
@@ -60,19 +60,15 @@ def build_inpaint_workflow(
             "inputs": {"image": base_name},
         },
         "load_mask": {
-            "class_type": "LoadImage",
-            "inputs": {"image": mask_name},
-        },
-        "mask_from_image": {
-            "class_type": "ImageToMask",
-            "inputs": {"image": ["load_mask", 0], "channel": "alpha"},
+            "class_type": "LoadImageMask",
+            "inputs": {"image": mask_name, "channel": "red"},
         },
         "enc": {
             "class_type": "VAEEncodeForInpaint",
             "inputs": {
                 "vae": ["ckpt", 2],
                 "pixels": ["load_base", 0],
-                "mask": ["mask_from_image", 0],
+                "mask": ["load_mask", 0],
                 "grow_mask_by": grow_mask_by,
             },
         },
@@ -162,6 +158,10 @@ def generate_for_class_and_material(
         client.upload_image_to_input(base_image_path, dest_name=base_name)
         client.upload_image_to_input(mask_path, dest_name=mask_name)
         log.debug("Copied base→%s mask→%s", comfy_input / base_name, comfy_input / mask_name)
+
+        # Save a debug overlay once per stage to verify mask alignment
+        debug_overlay = stages_dir / f"{idx+1:02d}_{stage}_mask_overlay.png"
+        save_mask_overlay(base_image_path, mask_path, debug_overlay)
 
         prompt = build_inpaint_workflow(
             ckpt_name=ckpt_name,

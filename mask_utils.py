@@ -55,3 +55,26 @@ def stage_filename(index_zero_based: int, stage: str) -> str:
     return f"{index_zero_based + 1:02d}_{stage}.png"
 
 
+def save_mask_overlay(base_image_path: Path, mask_image_path: Path, out_path: Path, alpha: int = 120) -> None:
+    """
+    Create a debug overlay to verify that the mask covers the intended area on the base image.
+
+    - Uses the mask's red channel as the mask source
+    - Draws a semi-transparent red overlay where mask > 0
+    """
+    base = load_image(base_image_path).convert("RGBA")
+    mask_img = Image.open(mask_image_path).convert("RGBA")
+    if mask_img.size != base.size:
+        mask_img = mask_img.resize(base.size, Image.NEAREST)
+
+    mask_arr = np.asarray(mask_img)
+    red = mask_arr[..., 0]
+    overlay = Image.new("RGBA", base.size, (255, 0, 0, 0))
+    overlay_arr = np.array(overlay, copy=True)
+    overlay_arr[red > 0] = [255, 0, 0, alpha]
+    overlay = Image.fromarray(overlay_arr, "RGBA")
+
+    composite = Image.alpha_composite(base, overlay)
+    save_png(composite, out_path)
+
+
